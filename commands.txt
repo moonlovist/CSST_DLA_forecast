@@ -1,0 +1,108 @@
+##############################        ##############################
+module load python
+conda activate /global/cfs/cdirs/desi/users/tingtan/conda_envs/DLA_cf
+export DLA_forecast=/global/cfs/cdirs/desi/users/tingtan/CSST_forecast/CSST_DLA_forecast
+export OMP_NUM_THREADS=32
+##############################        ##############################
+
+
+python $DLA_forecast/generate_DLA_random_from_parent.py \
+--parent /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/Colore_CSST/lyacolore_output_noisy_1-2_8A_DLA_random/master_DLA.fits \
+--output /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/Colore_CSST/lyacolore_output_noisy_1-2_8A_DLA_random/random_multi_factor20.fits \
+--factor 20 \
+--method pixel-z-resample
+
+
+srun -n 4 -c 32 python $DLA_forecast/compute_DLA_cf_fixed.py \
+--random-file /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/Colore_CSST/lyacolore_output_noisy_1-2_8A_DLA_random/random_multi_factor20.fits \
+--data-zcol Z_DLA_NO_RSD \
+--random-zcol Z_DLA_NO_RSD \
+--los midpoint
+
+
+
+python $DLA_forecast/compute_DLA_cf_jackknife.py \
+--data-file /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/Colore_CSST/lyacolore_output_noisy_1-2_8A_DLA_pyigm/master_DLA.fits \
+--random-file /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/Colore_CSST/lyacolore_output_noisy_1-2_8A_DLA_random/random_multi_factor20.fits \
+--output /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/CSST_DLA_forecast/correlations/dla_auto_jackknife_cov_20_16.npz \
+--n-jackknife 16 \
+--los midpoint \
+--nthreads 32
+
+
+
+python $DLA_forecast/plot_DLA_cf_with_jackknife.py \
+--cf /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/CSST_DLA_forecast/correlations/dla_auto_multipoles.npz \
+--jackknife /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/CSST_DLA_forecast/correlations/dla_auto_jackknife_cov_20_16.npz \
+--output /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/CSST_DLA_forecast/figures/dla_auto_cf_with_jackknife_20_16.png
+
+
+
+
+
+
+
+
+
+python $DLA_forecast/diagnose_DLA_cf.py \
+--npz /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/CSST_DLA_forecast/correlations/dla_auto_multipoles.npz \
+--outdir /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/CSST_DLA_forecast/figures \
+--data-file /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/Colore_CSST/lyacolore_output_noisy_1-2_8A_DLA_pyigm/master_DLA.fits \
+--random-file /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/Colore_CSST/lyacolore_output_noisy_1-2_8A_DLA_random/random_multi_factor50.fits
+
+
+
+python $DLA_forecast/diagnose_DLA_cf.py \
+--npz /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/CSST_DLA_forecast/correlations/dla_auto_multipoles.npz \
+--outdir /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/CSST_DLA_forecast/figures \
+--data-file /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/Colore_CSST/lyacolore_output_noisy_1-2_8A_DLA_pyigm/master_DLA.fits \
+--random-file /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/Colore_CSST/lyacolore_output_noisy_1-2_8A_DLA_random/master_DLA.fits
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+##############################        ##############################
+module load python
+conda activate /global/cfs/cdirs/desi/users/tingtan/conda_envs/DLA_cf
+
+# 你现在这台节点上挑一个合适的线程数，比如 64
+export OMP_NUM_THREADS=64
+export OMP_PLACES=cores
+export OMP_PROC_BIND=close
+export MKL_NUM_THREADS=1
+export OPENBLAS_NUM_THREADS=1
+export NUMEXPR_NUM_THREADS=1
+
+# 单rank + 64线程（Corrfunc 的 OpenMP）
+srun -n 1 -c 256 --cpu-bind=cores \
+  python -u /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/DLA_forecast/compute_DLA_cf.py
+
+
+############################## jackknife:
+python -u /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/DLA_forecast/compute_DLA_cf_jackknife_step1.py
+
+# Step 2: 并行 jackknife
+srun -n 1 -c 256 --cpu-bind=cores \
+  python -u /global/cfs/cdirs/desi/users/tingtan/CSST_forecast/DLA_forecast/compute_DLA_cf_jackknife_step2.py
+
+
+
+############################### corrected code
+DIR_ROOT = "/global/cfs/cdirs/desi/users/tingtan/CSST_forecast/Colore_CSST/lyacolore_output_noisy_1-2_8A_DLA_pyigm"
+F_DLA = f"{DIR_ROOT}/master_DLA.fits"
+F_DLA_RAND = f"{DIR_ROOT}/random_DLA.fits"
+F_OUT_NPZ = f"{DIR_ROOT}/dla_auto_multipoles.npz"
+F_OUT_META = f"{DIR_ROOT}/dla_auto_meta.json"
+
+
+
